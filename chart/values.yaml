@@ -121,27 +121,6 @@ ingress:
     annotations:
       traefik.ingress.kubernetes.io/router.middlewares: traefik-basic-auth@kubernetescrd, traefik-redirect-http-to-https@kubernetescrd
       cert-manager.io/cluster-issuer: letsencrypt-prod
-  api:
-    ## @param ingress.api.enabled Enable ingress for sabnzbd api
-    ##
-    enabled: true
-    ## @param ingress.api.ingressClassName Ingress class name for sabnzbd api ingress
-    ##
-    ingressClassName: traefik
-    ## @param ingress.api.host Host for sabnzbd api ingress
-    ##
-    host: ""
-    ## @param ingress.api.tls Enable TLS for sabnzbd api ingress
-    ##
-    tls: true
-    ## @param ingress.api.secretName TLS secret name (empty = auto <fullname>-api-tls)
-    ##
-    secretName: ""
-    ## @param ingress.api.annotations Annotations for sabnzbd api ingress
-    ##
-    annotations:
-      traefik.ingress.kubernetes.io/router.middlewares: traefik-basic-auth@kubernetescrd, traefik-redirect-http-to-https@kubernetescrd
-      cert-manager.io/cluster-issuer: letsencrypt-prod
 ## @section Storage persistence Configuration
 ##
 persistence:
