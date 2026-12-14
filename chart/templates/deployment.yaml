@@ -17,109 +17,59 @@ spec:
       labels:
         app.kubernetes.io/component: sabnzbd
         {{- include "sabnzbd.selectorLabels" . | nindent 8 }}
-      {{- with .Values.pod.annotations }}
+      {{- with .Values.service.pod.annotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
-      {{- with .Values.pod.securityContext }}
+      {{- with .Values.service.pod.securityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.pod.nodeSelector }}
+      {{- with .Values.service.pod.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.pod.affinity }}
+      {{- with .Values.service.pod.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.pod.tolerations }}
+      {{- with .Values.service.pod.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- if or (ne .Values.xff.trustedHosts "") (eq (.Values.xff.verifyHeader | toString) "0") }}
-      # Sets [misc] verify_xff_header and (when provided) xff_trusted_hosts in
-      # the persistent sabnzbd.ini so a reverse proxy (e.g. Traefik) is trusted.
-      # SABnzbd 5.2.0 writes these keys with defaults, so values are updated
-      # in place rather than only appended. Chart-managed: re-applied each start.
-      initContainers:
-        - name: ini-config
-          image: {{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command:
-            - /bin/sh
-            - -c
-          args:
-            - |
-              set -eu
-              INI=/config/sabnzbd.ini
-              mkdir -p /config
-              [ -f "$INI" ] || : > "$INI"
-              # Set key=value under [section], updating an existing line or
-              # appending under the section when the key is absent.
-              set_key() {
-                section="$1"; key="$2"; value="$3"
-                if grep -Eq "^[[:space:]]*${key}[[:space:]]*=" "$INI" 2>/dev/null; then
-                  sed -i -E "s|^[[:space:]]*${key}[[:space:]]*=.*|${key} = ${value}|" "$INI"
-                  echo "ini: updated $key = $value"
-                else
-                  if ! grep -Eq "^[[:space:]]*\[${section}\][[:space:]]*$" "$INI" 2>/dev/null; then
-                    printf '\n[%s]\n' "$section" >> "$INI"
-                  fi
-                  printf '%s = %s\n' "$key" "$value" >> "$INI"
-                  echo "ini: added $key = $value under [$section]"
-                fi
-              }
-              # Enforce the chart's verify_xff_header (1 = on unless xff.verifyHeader=0).
-              set_key misc verify_xff_header "${VERIFY_XFF_HEADER:-1}"
-              # Trust the reverse-proxy source only when provided (empty = leave as-is).
-              # Bracketed so configobj parses it as a list.
-              if [ -n "${XFF_TRUSTED_HOSTS:-}" ]; then
-                set_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
-              fi
-              echo "ini: done"
-          env:
-            - name: XFF_TRUSTED_HOSTS
-              value: "{{ .Values.xff.trustedHosts }}"
-            - name: VERIFY_XFF_HEADER
-              value: "{{ .Values.xff.verifyHeader }}"
-          volumeMounts:
-            - mountPath: /config
-              name: sabnzbd-config
       {{- end }}
       containers:
         - name: sabnzbd
           image: {{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- with .Values.pod.containerSecurityContext }}
+          {{- with .Values.service.pod.containerSecurityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           ports:
             - containerPort: 8080
-          {{- if .Values.probes.enabled }}
+          {{- if .Values.service.probes.enabled }}
           readinessProbe:
             httpGet:
-              path: {{ .Values.probes.path }}
+              path: {{ .Values.service.probes.path }}
               port: 8080
-            initialDelaySeconds: {{ .Values.probes.initialDelaySeconds }}
-            periodSeconds: {{ .Values.probes.periodSeconds }}
+            initialDelaySeconds: {{ .Values.service.probes.initialDelaySeconds }}
+            periodSeconds: {{ .Values.service.probes.periodSeconds }}
           livenessProbe:
             httpGet:
-              path: {{ .Values.probes.path }}
+              path: {{ .Values.service.probes.path }}
               port: 8080
-            initialDelaySeconds: {{ .Values.probes.initialDelaySeconds }}
-            periodSeconds: {{ .Values.probes.periodSeconds }}
+            initialDelaySeconds: {{ .Values.service.probes.initialDelaySeconds }}
+            periodSeconds: {{ .Values.service.probes.periodSeconds }}
           startupProbe:
             httpGet:
-              path: {{ .Values.probes.path }}
+              path: {{ .Values.service.probes.path }}
               port: 8080
-            periodSeconds: {{ .Values.probes.periodSeconds }}
+            periodSeconds: {{ .Values.service.probes.periodSeconds }}
             failureThreshold: 30
           {{- end }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- toYaml .Values.service.resources | nindent 12 }}
           volumeMounts:
             - mountPath: /config
               name: sabnzbd-config
@@ -136,6 +86,14 @@ spec:
               value: "{{ .Values.service.tz }}"
             - name: AUTOUPGRADE
               value: "{{ .Values.service.autoupgrade }}"
+            {{- if or (ne .Values.service.xff.trustedHosts "") (eq (.Values.service.xff.verifyHeader | toString) "0") }}
+            # Consumed by the sabnzbd-xff s6 oneshot at startup, which writes
+            # [misc] verify_xff_header / xff_trusted_hosts into sabnzbd.ini.
+            - name: XFF_TRUSTED_HOSTS
+              value: "{{ .Values.service.xff.trustedHosts }}"
+            - name: VERIFY_XFF_HEADER
+              value: "{{ .Values.service.xff.verifyHeader }}"
+            {{- end }}
       volumes:
         - name: sabnzbd-config
           {{- if .Values.persistence.config.existingClaim }}

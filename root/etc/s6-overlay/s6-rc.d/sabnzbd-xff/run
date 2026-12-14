@@ -1,0 +1,41 @@
+#!/command/with-contenv sh
+
+# Configure [misc] verify_xff_header / xff_trusted_hosts in the persistent
+# sabnzbd.ini so a reverse proxy (e.g. Traefik) is trusted. No-op unless the
+# chart set XFF_TRUSTED_HOSTS or VERIFY_XFF_HEADER=0. Ordered before both
+# sabnzbd-fixattrs (which chowns /config) and sabnzbd so the ini is written
+# first and then owned by the sabnzbd user.
+
+set -eu
+
+INI=/config/sabnzbd.ini
+
+# Nothing configured -> leave the config untouched.
+[ -n "${XFF_TRUSTED_HOSTS:-}" ] || [ "${VERIFY_XFF_HEADER:-1}" = "0" ] || exit 0
+
+mkdir -p /config
+[ -f "$INI" ] || : > "$INI"
+
+# Set key=value under [section], updating an existing line or appending under
+# the section when the key is absent (SABnzbd 5.2.0 pre-populates these keys).
+set_key() {
+  section="$1"; key="$2"; value="$3"
+  if grep -Eq "^[[:space:]]*${key}[[:space:]]*=" "$INI" 2>/dev/null; then
+    sed -i -E "s|^[[:space:]]*${key}[[:space:]]*=.*|${key} = ${value}|" "$INI"
+  else
+    if ! grep -Eq "^[[:space:]]*\[${section}\][[:space:]]*$" "$INI" 2>/dev/null; then
+      printf '\n[%s]\n' "$section" >> "$INI"
+    fi
+    printf '%s = %s\n' "$key" "$value" >> "$INI"
+  fi
+}
+
+# Enforce verify_xff_header (1 = on unless VERIFY_XFF_HEADER=0).
+set_key misc verify_xff_header "${VERIFY_XFF_HEADER:-1}"
+
+# Trust the reverse-proxy source only when provided (bracketed => a list).
+if [ -n "${XFF_TRUSTED_HOSTS:-}" ]; then
+  set_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
+fi
+
+echo "sabnzbd-xff: done"
