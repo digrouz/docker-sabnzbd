@@ -33,9 +33,11 @@ set_key() {
 # Enforce verify_xff_header (1 = on unless VERIFY_XFF_HEADER=0).
 set_key misc verify_xff_header "${VERIFY_XFF_HEADER:-1}"
 
-# Trust the reverse-proxy source only when provided (bracketed => a list).
+# Trust the reverse-proxy source only when provided. SABnzbd lists are stored
+# comma-separated WITHOUT brackets (OptionList.set() does not strip them); a
+# single host is just the bare value, multiple are "a, b".
 if [ -n "${XFF_TRUSTED_HOSTS:-}" ]; then
-  set_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
+  set_key misc xff_trusted_hosts "$XFF_TRUSTED_HOSTS"
 fi
 
 echo "sabnzbd-xff: done"
