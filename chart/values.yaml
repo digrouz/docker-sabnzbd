@@ -69,8 +69,8 @@ probes:
 ## (verify_xff_header = 1) and only trusts proxies listed in
 ## xff_trusted_hosts. When served through a reverse proxy (e.g. Traefik),
 ## set trustedHosts to the proxy source IP/CIDR so the real client address
-## is used. An initContainer writes [misc] xff_trusted_hosts into the
-## persistent ini (only when trustedHosts is set, or verifyHeader != 1).
+## is used. When trustedHosts is set (or verifyHeader is 0), an initContainer
+## updates [misc] xff_trusted_hosts and verify_xff_header in the persistent ini.
 xff:
   ## @param xff.trustedHosts Comma-separated trusted reverse-proxy IPs/CIDRs (e.g. "10.0.0.0/8,192.168.1.10")
   ##

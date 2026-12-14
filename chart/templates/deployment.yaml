@@ -39,9 +39,10 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- if or (ne .Values.xff.trustedHosts "") (eq (.Values.xff.verifyHeader | toString) "0") }}
-      # Seeds [misc] xff_trusted_hosts / verify_xff_header into the persistent
-      # sabnzbd.ini so a reverse proxy (e.g. Traefik) is trusted. Idempotent:
-      # leaves keys already present (set via UI) untouched.
+      # Sets [misc] verify_xff_header and (when provided) xff_trusted_hosts in
+      # the persistent sabnzbd.ini so a reverse proxy (e.g. Traefik) is trusted.
+      # SABnzbd 5.2.0 writes these keys with defaults, so values are updated
+      # in place rather than only appended. Chart-managed: re-applied each start.
       initContainers:
         - name: ini-config
           image: {{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}
@@ -55,21 +56,27 @@ spec:
               INI=/config/sabnzbd.ini
               mkdir -p /config
               [ -f "$INI" ] || : > "$INI"
-              ensure_key() {
-                if grep -Eq "^[[:space:]]*$2[[:space:]]*=" "$INI" 2>/dev/null; then
-                  echo "ini: $2 already present, leaving unchanged"; return 0
+              # Set key=value under [section], updating an existing line or
+              # appending under the section when the key is absent.
+              set_key() {
+                section="$1"; key="$2"; value="$3"
+                if grep -Eq "^[[:space:]]*${key}[[:space:]]*=" "$INI" 2>/dev/null; then
+                  sed -i -E "s|^[[:space:]]*${key}[[:space:]]*=.*|${key} = ${value}|" "$INI"
+                  echo "ini: updated $key = $value"
+                else
+                  if ! grep -Eq "^[[:space:]]*\[${section}\][[:space:]]*$" "$INI" 2>/dev/null; then
+                    printf '\n[%s]\n' "$section" >> "$INI"
+                  fi
+                  printf '%s = %s\n' "$key" "$value" >> "$INI"
+                  echo "ini: added $key = $value under [$section]"
                 fi
-                if ! grep -Eq "^[[:space:]]*\[$1\][[:space:]]*$" "$INI" 2>/dev/null; then
-                  printf '\n[%s]\n' "$1" >> "$INI"
-                fi
-                printf '%s = %s\n' "$2" "$3" >> "$INI"
-                echo "ini: set $2 = $3 under [$1]"
               }
+              # Enforce the chart's verify_xff_header (1 = on unless xff.verifyHeader=0).
+              set_key misc verify_xff_header "${VERIFY_XFF_HEADER:-1}"
+              # Trust the reverse-proxy source only when provided (empty = leave as-is).
+              # Bracketed so configobj parses it as a list.
               if [ -n "${XFF_TRUSTED_HOSTS:-}" ]; then
-                ensure_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
-              fi
-              if [ "${VERIFY_XFF_HEADER:-1}" = "0" ]; then
-                ensure_key misc verify_xff_header 0
+                set_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
               fi
               echo "ini: done"
           env:
