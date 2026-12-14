@@ -2,5 +2,5 @@ apiVersion: v2
 name: sabnzbd
 description: A Helm chart for sabnzbd
 type: application
-version: 0.0.2
-appVersion: "latest"
+version: 0.2.0
+appVersion: "5.2.0"

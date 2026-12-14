@@ -1,7 +1,6 @@
 FROM digrouz/alpine-s6:latest
 
-ARG SABNZBD_VERSION='5.1.3'
-ARG PAR2CMDLINE_VERSION='turbo'
+ARG SABNZBD_VERSION='5.2.0'
 ARG UNRAR_VERSION='6.2.12'
 
 LABEL maintainer="DI GREGORIO Nicolas <nicolas.digregorio@gmail.com>"
@@ -10,21 +9,20 @@ LABEL maintainer="DI GREGORIO Nicolas <nicolas.digregorio@gmail.com>"
 ENV LANG='en_US.UTF-8' \
     LANGUAGE='en_US.UTF-8' \
     SABNZBD_VERSION="${SABNZBD_VERSION}" \
-    PAR2CMDLINE_VERSION="${PAR2CMDLINE_VERSION}" \
     UNRAR_VERSION="${UNRAR_VERSION}"
 
 # Copy config files
 COPY root/ /
 
 ### Install Application
+# NOTE: Since SABnzbd 5.2.0, par2 verification/repair is done in-process via the
+# `sabctools` Python dependency (see sabnzbd/par2repair.py). The separate
+# par2cmdline-turbo build has been removed as it is no longer required.
 RUN set -x && \
     apk --no-cache upgrade && \
     apk add --no-cache --virtual=build-deps \
-      automake \
-      autoconf \
       build-base \
       curl \
-      git \
       libffi-dev \
       openssl-dev \
       py3-pip \
@@ -34,7 +32,7 @@ RUN set -x && \
       ca-certificates \
       libgomp \
       p7zip \
-      python3 \ 
+      python3 \
     && \
     curl -SsL https://github.com/sabnzbd/sabnzbd/releases/download/${SABNZBD_VERSION}/SABnzbd-${SABNZBD_VERSION}-src.tar.gz -o /tmp/SABnzbd.tar.gz && \
     tar xzf /tmp/SABnzbd.tar.gz -C /opt && \
@@ -47,38 +45,30 @@ RUN set -x && \
       setuptools \
       wheel \
     && \
-    pip3 --no-cache-dir install --upgrade  \
+    # --no-deps is recommended by SABnzbd (requirements.txt pins every sub-dependency
+    # to prevent supply-chain attacks, and to keep the build fast/predictable).
+    pip3 --no-cache-dir install --upgrade --no-deps \
       -r /opt/sabnzbd/requirements.txt \
     && \
     python3 tools/make_mo.py && \
     ln -s /config /opt/sabnzbd/.sabnzbd && \
-    git clone --depth 1 --branch ${PAR2CMDLINE_VERSION} https://github.com/animetosho/par2cmdline-turbo.git /tmp/par2cmdline-turbo && \
-    cd /tmp/par2cmdline-turbo && \
-    aclocal && \
-    automake --add-missing && \
-    autoconf && \
-    ./configure && \ 
-    make && \
-    make install && \
-    cd / && \
-    rm -rf /tmp/par2cmdline /tmp/par2cmdline-mt && \
-    curl -SsL https://www.rarlab.com/rar/unrarsrc-${UNRAR_VERSION}.tar.gz -o /tmp/unrar.tar.gz && \ 
+    curl -SsL https://www.rarlab.com/rar/unrarsrc-${UNRAR_VERSION}.tar.gz -o /tmp/unrar.tar.gz && \
     cd /tmp && \
     tar xzf /tmp/unrar.tar.gz && \
     cd unrar && \
     make -f makefile && \
     install -v -m755 unrar /usr/bin && \
     apk del --no-cache --purge \
-      build-deps  \
+      build-deps \
     && \
     chown -R appuser:appuser /opt/sabnzbd && \
     chmod -R g+w /opt/sabnzbd && \
     rm -rf /opt/sabnzbd/.git* \
            /tmp/* \
-           /var/cache/apk/*  \
+           /var/cache/apk/* \
            /var/tmp/* \
            ${HOME}/.cache \
-	         ${HOME}/.cargo
+           ${HOME}/.cargo
 
 ### Volume
 VOLUME ["/downloads","/config","/incomplete-downloads"]

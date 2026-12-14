@@ -11,7 +11,7 @@ image:
   ## @param image.tag sabnzbd image tag
   ## Ref: https://hub.docker.com/r/digrouz/sabnzbd/tags
   ##
-  tag: "latest"
+  tag: "5.2.0"
   ## @param image.pullPolicy sabnzbd image pull policy
   ## ref: https://kubernetes.io/docs/user-guide/images/#pre-pulling-images
   ##
@@ -19,6 +19,65 @@ image:
 ## @param fullnameOverride String to override the application name.
 ##
 fullnameOverride: ""
+## @section Pod settings
+##
+pod:
+  ## @param pod.securityContext Security context for the sabnzbd pod
+  ## Empty = no pod-level securityContext (let the image manage its own user).
+  securityContext: {}
+  ## @param pod.containers.securityContext Security context for the sabnzbd container
+  ## Empty = no container-level securityContext.
+  ## Example: { runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: false }
+  containerSecurityContext: {}
+  ## @param pod.affinity Affinity for the sabnzbd pods
+  ##
+  affinity: {}
+  ## @param pod.nodeSelector Node labels for sabnzbd pod assignment
+  ##
+  nodeSelector: {}
+  ## @param pod.tolerations Tolerations for sabnzbd pod assignment
+  ##
+  tolerations: []
+  ## @param pod.annotations Annotations for the sabnzbd pod
+  ##
+  annotations: {}
+resources:
+  ## @param resources.requests.cpu CPU request for sabnzbd
+  ##
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  ## @param resources.limits.cpu CPU limit for sabnzbd
+  ##
+  limits:
+    cpu: "500m"
+    memory: 1Gi
+probes:
+  ## @param probes.enabled Enable readiness/liveness/startup probes
+  ## SABnzbd serves its web UI and API on port 8080.
+  ##
+  enabled: true
+  ## @param probes.initialDelaySeconds Seconds to wait before the first probe
+  initialDelaySeconds: 30
+  ## @param probes.periodSeconds Probe interval in seconds
+  periodSeconds: 20
+  ## @param probes.path HTTP path probed on the webui port
+  path: "/"
+## @section Reverse proxy (X-Forwarded-For) settings
+##
+## SABnzbd 5.2.0 verifies the X-Forwarded-For header by default
+## (verify_xff_header = 1) and only trusts proxies listed in
+## xff_trusted_hosts. When served through a reverse proxy (e.g. Traefik),
+## set trustedHosts to the proxy source IP/CIDR so the real client address
+## is used. An initContainer writes [misc] xff_trusted_hosts into the
+## persistent ini (only when trustedHosts is set, or verifyHeader != 1).
+xff:
+  ## @param xff.trustedHosts Comma-separated trusted reverse-proxy IPs/CIDRs (e.g. "10.0.0.0/8,192.168.1.10")
+  ##
+  trustedHosts: ""
+  ## @param xff.verifyHeader 1 = verify X-Forwarded-For (upstream default), 0 = disable
+  ##
+  verifyHeader: 1
 ## @section Service Configuration
 ##
 service:
@@ -34,20 +93,6 @@ service:
   ## @param service.tz Time Zone
   ##
   tz: Europe/Brussels
-## @section SMTP Configuration
-##
-smtp:
-  ## @param smtp.host SMTP host
-  ##
-  host: ""
-  ## @param smtp.from SMTP sender email address
-  ## Example: foo.bar@domain.com
-  ##
-  from: ""
-  ## @param smtp.domain SMTP sender email address
-  ## Example: domain.com
-  ##
-  domain: ""
 ## @section ingress Configuration
 ##
 ingress:
@@ -64,6 +109,9 @@ ingress:
     ## @param ingress.webui.tls Enable TLS for sabnzbd webui ingress
     ##
     tls: true
+    ## @param ingress.webui.secretName TLS secret name (empty = auto <fullname>-webui-tls)
+    ##
+    secretName: ""
     ## @param ingress.webui.annotations Annotations for sabnzbd webui ingress
     ##
     annotations:
@@ -73,7 +121,7 @@ ingress:
     ## @param ingress.api.enabled Enable ingress for sabnzbd api
     ##
     enabled: true
-    ## @param ingress.webui.ingressClassName Ingress class name for sabnzbd webui ingress
+    ## @param ingress.api.ingressClassName Ingress class name for sabnzbd api ingress
     ##
     ingressClassName: traefik
     ## @param ingress.api.host Host for sabnzbd api ingress
@@ -82,6 +130,9 @@ ingress:
     ## @param ingress.api.tls Enable TLS for sabnzbd api ingress
     ##
     tls: true
+    ## @param ingress.api.secretName TLS secret name (empty = auto <fullname>-api-tls)
+    ##
+    secretName: ""
     ## @param ingress.api.annotations Annotations for sabnzbd api ingress
     ##
     annotations:
@@ -98,7 +149,7 @@ persistence:
     type: pvc
     ## @param persistence.config.storageClass Storage class for sabnzbd config
     ## If not set, the default storage class will be used
-    storageClass: default
+    storageClass: ""
     ## @param persistence.config.existingClaim Existing persistent volume claim for sabnzbd config
     ## If set, the config will be stored in the existing persistent volume claim
     existingClaim: ""
@@ -116,7 +167,7 @@ persistence:
     type: pvc
     ## @param persistence.downloads.storageClass Storage class for sabnzbd downloads
     ## If not set, the default storage class will be used
-    storageClass: default
+    storageClass: ""
     ## @param persistence.downloads.existingClaim Existing persistent volume claim for sabnzbd downloads
     ## If set, the downloads will be stored in the existing persistent volume claim
     existingClaim: ""
@@ -134,13 +185,13 @@ persistence:
     type: pvc
     ## @param persistence.incomplete.storageClass Storage class for sabnzbd incomplete downloads
     ## If not set, the default storage class will be used
-    storageClass: default
+    storageClass: ""
     ## @param persistence.incomplete.existingClaim Existing persistent volume claim for sabnzbd incomplete downloads
     ## If set, the incomplete downloads will be stored in the existing persistent volume claim
     existingClaim: ""
-    ## @param persistence.config.accessMode Access mode for sabnzbd incomplete downloads
+    ## @param persistence.incomplete.accessMode Access mode for sabnzbd incomplete downloads
     ## If not set, the default access mode will be used
     accessMode: ReadWriteOnce
-    ## @param persistence.config.size Size of the persistent volume for sabnzbd incomplete downloads
+    ## @param persistence.incomplete.size Size of the persistent volume for sabnzbd incomplete downloads
     ## If not set, the default size will be used
     size: 256Mi

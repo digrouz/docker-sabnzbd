@@ -56,6 +56,10 @@ This variable is not mandatory and specifies the timezone to be configured withi
 
 * This container is built using [s6-overlay](https://github.com/just-containers/s6-overlay)
 * The docker entrypoint can upgrade operating system at each startup. To enable this feature, just add `-e AUTOUPGRADE=1` at container creation.
+* Since SABnzbd 5.2.0, par2 verification and repair run in-process (via the `sabctools` dependency), so this image no longer bundles a separate `par2cmdline` binary.
+* SABnzbd serves both its web UI and its API on the same port (8080, e.g. `http://host:8080/api?mode=ping`). If a reverse proxy (e.g. Traefik) fronts it, set `xff_trusted_hosts` in `sabnzbd.ini` to the proxy's address so proxied requests are trusted (SABnzbd 5.2.0+).
+* Post-processing, pre-queue and notification scripts since 5.2.0 no longer receive command-line arguments; read them from the `SAB_*` environment variables instead.
+* **Chart 0.2.0 (breaking):** the Deployment/Service selector changed from `app.kubernetes.io/component` to the conventional `app.kubernetes.io/name` + `app.kubernetes.io/instance`. Existing releases cannot be upgraded in place — run `helm uninstall` then `helm install` (or delete the old Deployment first).
 * An helm chart is available of in the [chart folder](https://github.com/digrouz/docker-sabnzbd/tree/master/chart) with an example [values.yaml](https://github.com/digrouz/docker-sabnzbd/tree/master/chart/values.yaml)
 
 ## Issues

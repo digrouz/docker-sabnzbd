@@ -51,3 +51,26 @@ app.kubernetes.io/name: {{ include "sabnzbd.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+
+
+{{/*
+Resolve the webui ingress TLS secret name (value, else <fullname>-webui-tls).
+*/}}
+{{- define "sabnzbd.webuiSecretName" -}}
+{{- if .Values.ingress.webui.secretName -}}
+{{ .Values.ingress.webui.secretName }}
+{{- else -}}
+{{ include "sabnzbd.fullname" . }}-webui-tls
+{{- end -}}
+{{- end }}
+
+{{/*
+Resolve the api ingress TLS secret name (value, else <fullname>-api-tls).
+*/}}
+{{- define "sabnzbd.apiSecretName" -}}
+{{- if .Values.ingress.api.secretName -}}
+{{ .Values.ingress.api.secretName }}
+{{- else -}}
+{{ include "sabnzbd.fullname" . }}-api-tls
+{{- end -}}
+{{- end }}

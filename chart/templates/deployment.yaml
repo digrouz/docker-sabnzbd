@@ -6,23 +6,113 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     app.kubernetes.io/component: sabnzbd
+    {{- include "sabnzbd.labels" . | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/component: sabnzbd
+      {{- include "sabnzbd.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
         app.kubernetes.io/component: sabnzbd
+        {{- include "sabnzbd.selectorLabels" . | nindent 8 }}
+      {{- with .Values.pod.annotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
+      {{- with .Values.pod.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pod.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pod.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pod.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or (ne .Values.xff.trustedHosts "") (eq (.Values.xff.verifyHeader | toString) "0") }}
+      # Seeds [misc] xff_trusted_hosts / verify_xff_header into the persistent
+      # sabnzbd.ini so a reverse proxy (e.g. Traefik) is trusted. Idempotent:
+      # leaves keys already present (set via UI) untouched.
+      initContainers:
+        - name: ini-config
+          image: {{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              set -eu
+              INI=/config/sabnzbd.ini
+              mkdir -p /config
+              [ -f "$INI" ] || : > "$INI"
+              ensure_key() {
+                if grep -Eq "^[[:space:]]*$2[[:space:]]*=" "$INI" 2>/dev/null; then
+                  echo "ini: $2 already present, leaving unchanged"; return 0
+                fi
+                if ! grep -Eq "^[[:space:]]*\[$1\][[:space:]]*$" "$INI" 2>/dev/null; then
+                  printf '\n[%s]\n' "$1" >> "$INI"
+                fi
+                printf '%s = %s\n' "$2" "$3" >> "$INI"
+                echo "ini: set $2 = $3 under [$1]"
+              }
+              if [ -n "${XFF_TRUSTED_HOSTS:-}" ]; then
+                ensure_key misc xff_trusted_hosts "[$XFF_TRUSTED_HOSTS]"
+              fi
+              if [ "${VERIFY_XFF_HEADER:-1}" = "0" ]; then
+                ensure_key misc verify_xff_header 0
+              fi
+              echo "ini: done"
+          env:
+            - name: XFF_TRUSTED_HOSTS
+              value: "{{ .Values.xff.trustedHosts }}"
+            - name: VERIFY_XFF_HEADER
+              value: "{{ .Values.xff.verifyHeader }}"
+          volumeMounts:
+            - mountPath: /config
+              name: sabnzbd-config
+      {{- end }}
       containers:
         - name: sabnzbd
           image: {{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.pod.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - containerPort: 8080
-            - containerPort: 9090
+          {{- if .Values.probes.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: 8080
+            initialDelaySeconds: {{ .Values.probes.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: 8080
+            initialDelaySeconds: {{ .Values.probes.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.periodSeconds }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: 8080
+            periodSeconds: {{ .Values.probes.periodSeconds }}
+            failureThreshold: 30
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - mountPath: /config
               name: sabnzbd-config
@@ -39,17 +129,14 @@ spec:
               value: "{{ .Values.service.tz }}"
             - name: AUTOUPGRADE
               value: "{{ .Values.service.autoupgrade }}"
-            - name: DOCKRELAY
-              value: "{{ .Values.smtp.host }}"
-            - name: DOCKMAIL
-              value: "{{ .Values.smtp.from }}"
-            - name: DOCKMAILDOMAIN
-              value: "{{ .Values.smtp.domain }}"
       volumes:
         - name: sabnzbd-config
-          {{- if eq .Values.persistence.config.type "pvc" }}
+          {{- if .Values.persistence.config.existingClaim }}
           persistentVolumeClaim:
-            claimName: {{ .Release.Name }}-config-pvc
+            claimName: {{ .Values.persistence.config.existingClaim }}
+          {{- else if eq .Values.persistence.config.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "sabnzbd.fullname" . }}-config-pvc
           {{- else if eq .Values.persistence.config.type "nfs" }}
           nfs:
             server: {{ .Values.persistence.config.nfs.server }}
@@ -58,9 +145,12 @@ spec:
           emptyDir: { }
           {{- end }}
         - name: sabnzbd-downloads
-          {{- if eq .Values.persistence.downloads.type "pvc" }}
+          {{- if .Values.persistence.downloads.existingClaim }}
           persistentVolumeClaim:
-            claimName: {{ .Release.Name }}-downloads-pvc
+            claimName: {{ .Values.persistence.downloads.existingClaim }}
+          {{- else if eq .Values.persistence.downloads.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "sabnzbd.fullname" . }}-downloads-pvc
           {{- else if eq .Values.persistence.downloads.type "nfs" }}
           nfs:
             server: {{ .Values.persistence.downloads.nfs.server }}
@@ -69,9 +159,12 @@ spec:
           emptyDir: { }
           {{- end }}
         - name: sabnzbd-incomplete-downloads
-          {{- if eq .Values.persistence.incomplete.type "pvc" }}
+          {{- if .Values.persistence.incomplete.existingClaim }}
           persistentVolumeClaim:
-            claimName: {{ .Release.Name }}-incomplete-pvc
+            claimName: {{ .Values.persistence.incomplete.existingClaim }}
+          {{- else if eq .Values.persistence.incomplete.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "sabnzbd.fullname" . }}-incomplete-pvc
           {{- else if eq .Values.persistence.incomplete.type "nfs" }}
           nfs:
             server: {{ .Values.persistence.incomplete.nfs.server }}

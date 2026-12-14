@@ -25,10 +25,9 @@ jobs:
         run: |
           echo "Run update.sh"
           bash .github/scripts/update.sh
-      - name: run update-par2cmdline.sh
-        run: |
-          echo "Run update-par2cmdline.sh"
-          bash .github/scripts/update-par2cmdline.sh
+      # NOTE: SABnzbd 5.2.0+ performs par2 verification/repair in-process
+      # (via the sabctools dependency), so the par2cmdline build/update is no
+      # longer needed and its update step has been removed.
       - name: run update-unrar.sh
         run: |
           echo "Run update-unrar.sh"

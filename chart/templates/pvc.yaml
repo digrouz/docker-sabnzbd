@@ -1,14 +1,17 @@
 ---
-{{- if eq .Values.persistence.config.type "pvc" }}
+{{- if and (eq .Values.persistence.config.type "pvc") (empty .Values.persistence.config.existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
   name: {{ include "sabnzbd.fullname" . }}-config-pvc
   namespace: {{ .Release.Namespace }}
   labels:
-    app.kubernetes.io/component: sabnzbd 
+    app.kubernetes.io/component: sabnzbd
+    {{- include "sabnzbd.labels" . | nindent 4 }}
 spec:
+  {{- if .Values.persistence.config.storageClass }}
   storageClassName: {{ .Values.persistence.config.storageClass }}
+  {{- end }}
   accessModes:
     - {{ .Values.persistence.config.accessMode | quote }}
   resources:
@@ -16,16 +19,19 @@ spec:
       storage: {{ .Values.persistence.config.size | quote }}
 {{- end }}
 ---
-{{- if eq .Values.persistence.downloads.type "pvc" }}
+{{- if and (eq .Values.persistence.downloads.type "pvc") (empty .Values.persistence.downloads.existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
   name: {{ include "sabnzbd.fullname" . }}-downloads-pvc
   namespace: {{ .Release.Namespace }}
   labels:
-    app.kubernetes.io/component: sabnzbd 
+    app.kubernetes.io/component: sabnzbd
+    {{- include "sabnzbd.labels" . | nindent 4 }}
 spec:
+  {{- if .Values.persistence.downloads.storageClass }}
   storageClassName: {{ .Values.persistence.downloads.storageClass }}
+  {{- end }}
   accessModes:
     - {{ .Values.persistence.downloads.accessMode | quote }}
   resources:
@@ -33,16 +39,19 @@ spec:
       storage: {{ .Values.persistence.downloads.size | quote }}
 {{- end }}
 ---
-{{- if eq .Values.persistence.incomplete.type "pvc" }}
+{{- if and (eq .Values.persistence.incomplete.type "pvc") (empty .Values.persistence.incomplete.existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
   name: {{ include "sabnzbd.fullname" . }}-incomplete-pvc
   namespace: {{ .Release.Namespace }}
   labels:
-    app.kubernetes.io/component: sabnzbd 
+    app.kubernetes.io/component: sabnzbd
+    {{- include "sabnzbd.labels" . | nindent 4 }}
 spec:
+  {{- if .Values.persistence.incomplete.storageClass }}
   storageClassName: {{ .Values.persistence.incomplete.storageClass }}
+  {{- end }}
   accessModes:
     - {{ .Values.persistence.incomplete.accessMode | quote }}
   resources:
