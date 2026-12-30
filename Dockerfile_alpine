@@ -1,6 +1,6 @@
 FROM digrouz/alpine-s6:latest
 
-ARG SABNZBD_VERSION='5.2.0'
+ARG SABNZBD_VERSION='5.2.1'
 ARG UNRAR_VERSION='6.2.12'
 
 LABEL maintainer="DI GREGORIO Nicolas <nicolas.digregorio@gmail.com>"
